@@ -252,64 +252,130 @@ FontColor=16777215
 
 ---
 
-## Building from Source
+# Building PhantomRec from Source
 
-### Requirements
+This guide provides step-by-step instructions for developers to build PhantomRec, `maxenc`, and `maxsound` from source. 
 
-- MSYS2 with the **UCRT64** toolchain
-- MinGW-w64 (comes with MSYS2 UCRT64)
-- FFmpeg development libraries (`libturbojpeg`, `libavformat`, `libavcodec`, `libavfilter`, `libavutil`, `libavdevice`)
+PhantomRec is designed to be statically linked against the GCC and C++ runtimes, meaning the final executables are fully portable and do not require users to install any Visual C++ Redistributables.
 
-### Compile
+## 🛠️ Prerequisites
+
+To build PhantomRec, you must use the **MSYS2 MINGW64** toolchain. We explicitly use the legacy `MSVCRT` runtime environment. 
+
+> ⚠️ **WARNING:** Do **not** use UCRT64. It introduces ABI (Application Binary Interface) mismatches with older pre-compiled FFmpeg libraries that can cause random crashes on Windows 7 and 8. The MSVCRT environment guarantees universal backward compatibility.
+
+### Step 1: Install MSYS2 and Pacman
+If you do not already have MSYS2 installed, you must install it first. 
+1. Download the installer from [msys2.org](https://www.msys2.org/).
+2. Run the installer and follow the setup instructions.
+3. Once installed, open the **MSYS2 MINGW64** terminal (the purple icon). 
+
+*Note: `pacman` comes pre-installed with MSYS2.*
+
+### Step 2: Update the Package Manager
+Before installing libraries, ensure your package manager is up to date. Run this command in the MINGW64 terminal:
 
 ```bash
-# Step 1: Build maxenc.exe (Stage 1 video)
-gcc -std=c11 -O2 \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    src/maxenc.c -o maxenc.exe \
-    -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice \
-    -lole32 -luuid -lwinmm
+pacman -Syu
+```
+*If the terminal asks you to close, do so, reopen the MINGW64 terminal, and run `pacman -Su` to finish the update.*
 
-# Step 2: Build maxsound.exe (Stage 1b audio)
-gcc -std=c11 -O2 \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    src/maxsound.c -o maxsound.exe \
-    -lole32 -luuid -lavrt
+### Step 3: Install Required Libraries
+Install the GCC compiler, FFmpeg, and TurboJPEG development libraries. 
 
-# Step 3: Build the C core
-gcc -std=c11 -O2 \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    -c src/phantomrec_core.c -o phantomrec_core.o
-
-# Step 4: Build the GUID definitions (WASAPI/KSDATAFORMAT symbols)
-gcc -std=c11 -O2 \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    -c src/phantomrec_guids.c -o phantomrec_guids.o
-
-# Step 5: Build the C++ UI
-g++ -std=c++17 -O2 \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    -c src/phantomrec.cpp -o phantomrec_ui.o
-
-# Step 6: Compile the resource file (HD icon + version info) You can put your custom Icons here but it is planned on future release
-windres src/resource.rc -O coff -o resource.o
-
-# Step 7: Link with g++ (NOT gcc — the UI is C++)
-g++ -O2 -mwindows \
-    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000000 \
-    phantomrec_core.o phantomrec_guids.o phantomrec_ui.o resource.o \
-    -o PhantomRec.exe \
-    -lturbojpeg \
-    -lavformat -lavcodec -lavfilter -lavutil -lavdevice \
-    -lcomctl32 -lshell32 -luser32 -lgdi32 -lkernel32 \
-    -ladvapi32 -lole32 -luuid -lavrt \
-    -lgdiplus -lcomdlg32 -lwindowscodecs \
-    -static-libgcc -static-libstdc++
+```bash
+pacman -S mingw-w64-x86_64-gcc
+pacman -S mingw-w64-x86_64-ffmpeg
+pacman -S mingw-w64-x86_64-turbojpeg
 ```
 
-> ⚠️ `-D_WIN32_WINNT=0x0A00` (and matching `WINVER` and `NTDDI_VERSION`) is required on MSYS2 UCRT64. Without it, several Windows headers gate the WASAPI and process-creation declarations and the build will fail.
+## 📂 Navigating to the Source Directory
 
-> ⚠️ The final link uses **`g++`**, not `gcc`. The UI is C++ and needs `libstdc++`. `-static-libgcc -static-libstdc++` bakes the runtime in so the `.exe` is self-contained.
+Before you compile, you need to navigate the MSYS2 terminal to the folder containing the `src` directory. You have two ways to do this:
+
+### Method 1: The Drag & Drop Trick
+Yes, you can drag and drop! 
+1. Open Windows File Explorer and locate your `PhantomRec` folder.
+2. **Drag the folder** from Explorer and **drop it directly into the black MSYS2 terminal window**.
+3. MSYS2 will automatically paste the path. Press **Enter**.
+
+*Note: If the path contains spaces, MSYS2 will usually wrap it in quotes, but you may need to type `cd ` (with a space) before dropping the folder.*
+
+### Method 2: The `cd` Command (Recommended)
+If your project is on the `D:` drive, MSYS2 maps it as `/d/`. You can navigate there manually using:
+
+```bash
+cd /d/your/path/to/PhantomRec
+# Example based on standard MSYS2 installs:
+# cd /d/msys64/home/YourUsername/PhantomRec
+```
+
+### Step 4: Build the Subprocesses (Video & Audio Engines)
+PhantomRec isolates video and audio encoding into separate subprocesses to ensure the game thread is never interrupted. 
+
+**Compile `maxenc.exe` (Stage 1 Video Engine):**
+```bash
+gcc -std=c11 -O3 -march=x86-64-v2 -static-libgcc \
+    -I"D:/msys64/mingw64/include" \
+    src/hhahhaa.c -o maxenc.exe \
+    -L"D:/msys64/mingw64/lib" \
+    -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice -lswscale -lwinpthread \
+    -lole32 -luuid -lwinmm -lavrt
+```
+
+**Compile `maxsound.exe` (Stage 1b Audio Engine):**
+```bash
+gcc -std=c11 -O3 -march=x86-64-v2 -static-libgcc \
+    -I"D:/msys64/mingw64/include" \
+    src/maxsound.c -o maxsound.exe \
+    -L"D:/msys64/mingw64/lib" \
+    -lwinpthread -lole32 -luuid -lavrt
+```
+
+### Step 5: Build the Core and UI Objects
+Now, compile the C core logic, the GUID definitions, the C++ UI, and the Windows resource file.
+
+```bash
+# Compile the C Core
+gcc -std=c11 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec_core.c -o phantomrec_core.o
+
+# Compile the WASAPI GUIDs
+gcc -std=c11 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec_guids.c -o phantomrec_guids.o
+
+# Compile the C++ UI
+g++ -std=c++17 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec.cpp -o phantomrec_ui.o
+
+# Compile the Resource File (Icon & Version Info)
+windres src/resource.rc -O coff -o resource.o
+```
+
+### Step 6: Link the Final `PhantomRec.exe`
+Link the objects together. Note that we use `g++` for the final link step, as the UI relies on the C++ standard library. The `-static-libgcc -static-libstdc++` flags ensure that the final `.exe` does not require external C++ DLLs.
+
+```bash
+g++ -O3 -march=x86-64-v2 -static-libgcc -static-libstdc++ \
+    phantomrec_core.o phantomrec_guids.o phantomrec_ui.o resource.o \
+    -o PhantomRec.exe \
+    -L"D:/msys64/mingw64/lib" \
+    -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice -lwinpthread \
+    -lcomctl32 -lshell32 -luser32 -lgdi32 -lkernel32 -ladvapi32 -lole32 -luuid -lavrt -lgdiplus -lcomdlg32 -lwindowscodecs
+```
+
+---
+
+## 📦 Preparing the Release Folder
+
+Because PhantomRec dynamically links against FFmpeg and TurboJPEG, you must distribute the required DLLs alongside the executables. 
+
+1. Ensure `PhantomRec.exe`, `maxenc.exe`, and `maxsound.exe` are in the same folder.
+2. Download a full FFmpeg build (e.g., from Gyan.dev), rename `ffmpeg.exe` to **`maxsengine.exe`**, and place it in the folder.
+3. Copy **all** `.dll` files from your MSYS2 `bin` folder (`D:\msys64\mingw64\bin`) into the PhantomRec folder. You can do this quickly in the terminal using:
+   ```bash
+   cp /mingw64/bin/*.dll .
+   ```
+4. Add `Settings.ini` and `arial.ttf` (for the watermark).
+
+Your folder is now fully portable and ready to run on Windows 7, 8, 8.1, 10, and 11!
 
 ---
 
