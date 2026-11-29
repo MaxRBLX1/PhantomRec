@@ -1,8 +1,6 @@
-# PhantomRec — WYSIWYG
+# PhantomRec — A FRAPS Clone and Alternative
 
-*What you see is what you get — while recording and in the final video.*
-
-<img width="256" height="256" alt="Untitled" src="https://github.com/user-attachments/assets/9dec6e78-d9d8-4e4f-a491-fe130d9bc978" />  *The Icon Resembles "M" for MaxRBLX1*
+<img width="256" height="256" alt="Untitled" src="https://github.com/user-attachments/assets/9dec6e78-d9d8-4e4f-a491-fe130d9bc978" />  *The Icon Resembles "M" for the owner "MaxRBLX1"*
 
 **Built by MaxRBLX1 — v1.9.9**
 
