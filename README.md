@@ -307,56 +307,85 @@ cd /d/your/path/to/PhantomRec
 # Example based on standard MSYS2 installs:
 # cd /d/msys64/home/YourUsername/PhantomRec
 ```
+## Step 4: Build the Subprocesses (Video & Audio Engines)
 
-### Step 4: Build the Subprocesses (Video & Audio Engines)
-PhantomRec isolates video and audio encoding into separate subprocesses to ensure the game thread is never interrupted. 
+PhantomRec isolates video and audio encoding into separate subprocesses to ensure the game thread is never interrupted.
 
-**Compile `maxenc.exe` (Stage 1 Video Engine):**
+> **Note:** SSE2-only builds are intentional. All binaries are compiled with `-msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx` and the source files call `_putenv_s("JSIMD_FORCESSE2", "1")` at startup. On Penryn-family CPUs (Core 2 Quad Q9550 and other 2007–2008 chips), `libjpeg-turbo`'s SSE4.1 kernel uses `pmulld`, which is microcoded on that generation and runs slower than the SSE2 `pmuludq`-based kernel. Forcing SSE2 makes behavior identical on every x86-64 CPU from 2003 (Athlon 64) through 2024 (Arrow Lake). Do not "optimize" these flags back to `-march=x86-64-v2` — that would reintroduce the slowdown on the exact CPUs PhantomRec targets.
+
+### Compile `maxenc.exe` (Stage 1 Video Engine)
+
 ```bash
-gcc -std=c11 -O3 -march=x86-64-v2 -static-libgcc \
+gcc -std=c99 -O2 -fno-strict-aliasing \
+    -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx \
+    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A00000B \
+    -static-libgcc \
     -I"D:/msys64/mingw64/include" \
-    src/hhahhaa.c -o maxenc.exe \
+    src/maxenc.c -o maxenc.exe \
     -L"D:/msys64/mingw64/lib" \
     -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice -lswscale -lwinpthread \
-    -lole32 -luuid -lwinmm -lavrt
+    -lole32 -luuid -lwinmm -lgdi32 -luser32
+
 ```
 
-**Compile `maxsound.exe` (Stage 1b Audio Engine):**
+### Compile `maxsound.exe` (Stage 1b Audio Engine)
+
 ```bash
-gcc -std=c11 -O3 -march=x86-64-v2 -static-libgcc \
+gcc -std=c99 -O2 -fno-strict-aliasing \
+    -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx \
+    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A00000B \
+    -static-libgcc \
     -I"D:/msys64/mingw64/include" \
     src/maxsound.c -o maxsound.exe \
     -L"D:/msys64/mingw64/lib" \
     -lwinpthread -lole32 -luuid -lavrt
+
 ```
 
-### Step 5: Build the Core and UI Objects
+---
+
+## Step 5: Build the Core and UI Objects
+
 Now, compile the C core logic, the GUID definitions, the C++ UI, and the Windows resource file.
 
 ```bash
 # Compile the C Core
-gcc -std=c11 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec_core.c -o phantomrec_core.o
+gcc -std=c99 -O2 -fno-strict-aliasing \
+    -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx \
+    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A00000B \
+    -I"D:/msys64/mingw64/include" -c src/phantomrec_core.c -o phantomrec_core.o
 
 # Compile the WASAPI GUIDs
-gcc -std=c11 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec_guids.c -o phantomrec_guids.o
+gcc -std=c99 -O2 -fno-strict-aliasing \
+    -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx \
+    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A00000B \
+    -I"D:/msys64/mingw64/include" -c src/phantomrec_guids.c -o phantomrec_guids.o
 
 # Compile the C++ UI
-g++ -std=c++17 -O3 -march=x86-64-v2 -I"D:/msys64/mingw64/include" -c src/phantomrec.cpp -o phantomrec_ui.o
+g++ -std=c++17 -O2 -fno-strict-aliasing \
+    -msse2 -mno-sse3 -mno-ssse3 -mno-sse4.1 -mno-sse4.2 -mno-avx \
+    -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A00000B \
+    -I"D:/msys64/mingw64/include" -c src/phantomrec.cpp -o phantomrec_ui.o
 
 # Compile the Resource File (Icon & Version Info)
 windres src/resource.rc -O coff -o resource.o
+
 ```
 
-### Step 6: Link the Final `PhantomRec.exe`
-Link the objects together. Note that we use `g++` for the final link step, as the UI relies on the C++ standard library. The `-static-libgcc -static-libstdc++` flags ensure that the final `.exe` does not require external C++ DLLs.
+---
+
+## Step 6: Link the Final `PhantomRec.exe`
+
+Link the objects together. The `-static-libgcc -static-libstdc++` flags ensure the final `.exe` does not require external C++ DLLs. SSE2 flags do not appear here — they are compile-time only, and the objects already carry the SSE2-only codegen.
 
 ```bash
-g++ -O3 -march=x86-64-v2 -static-libgcc -static-libstdc++ \
+g++ -O2 -static-libgcc -static-libstdc++ \
     phantomrec_core.o phantomrec_guids.o phantomrec_ui.o resource.o \
     -o PhantomRec.exe \
     -L"D:/msys64/mingw64/lib" \
-    -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice -lwinpthread \
+    -lturbojpeg -lavformat -lavcodec -lavfilter -lavutil -lavdevice -lswscale -lwinpthread \
     -lcomctl32 -lshell32 -luser32 -lgdi32 -lkernel32 -ladvapi32 -lole32 -luuid -lavrt -lgdiplus -lcomdlg32 -lwindowscodecs
+
 ```
 
 ---
